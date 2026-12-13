@@ -38,6 +38,7 @@ This guide provides step-by-step instructions for building the ONVIF Media Signi
   - libavcodec
   - libavutil
   - **Note**: FFmpeg can be automatically downloaded and built locally (see [Local FFmpeg Build](#local-ffmpeg-build))
+- **JSON-GLib** (>= 1.6) - Required for the validator application (JSON report output)
 - **libcheck** - For running unit tests
 - **GLib 2.0** - For threaded signing plugin
 
@@ -55,6 +56,7 @@ sudo apt-get install -y \
     libgstreamer-plugins-base1.0-dev \
     gstreamer1.0-plugins-base \
     gstreamer1.0-plugins-good \
+    libjson-glib-dev \
     check \
     libglib2.0-dev
 
@@ -74,6 +76,7 @@ sudo dnf install -y meson ninja-build pkg-config openssl-devel
 sudo dnf install -y \
     gstreamer1-devel \
     gstreamer1-plugins-base-devel \
+    json-glib-devel \
     check-devel \
     glib2-devel
 

@@ -6,3 +6,19 @@ VS2022/*.user
 # Third-party local builds
 /third_party/src/
 /third_party/install/
+
+# Meson build directories
+/build/
+/build_apps/
+/build_signer/
+/build_validator/
+/examples/build_apps/
+
+# Local install prefixes
+/local_installs/
+/my_installs/
+/validator_installs/
+
+# Validator output
+/app_test_results/
+/validation_results.txt

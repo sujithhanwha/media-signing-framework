@@ -142,7 +142,6 @@ static int find_next_start_code(const uint8_t *data, int start_pos, int data_siz
 // Helper function to add all NALUs from an Annex B packet
 static bool add_annexb_nalus_for_signing(SigningContext *ctx, const uint8_t *data, int data_size, int64_t timestamp) {
   int pos = 0;
-  int nalus_added = 0;
   MediaSigningReturnCode rc;
   
   while (pos < data_size) {
@@ -175,8 +174,6 @@ static bool add_annexb_nalus_for_signing(SigningContext *ctx, const uint8_t *dat
       fprintf(stderr, "Error adding NALU: %d\n", rc);
       return false;
     }
-    
-    nalus_added++;
     
     // Move to next NALU
     pos = current_start + nalu_size;

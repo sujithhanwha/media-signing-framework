@@ -129,7 +129,7 @@ decode_sei_data(onvif_media_signing_t *self, const uint8_t *tlv, size_t tlv_size
   }
   // Check if any SEIs have been lost. Wraparound of 64 bits is not feasible in practice.
   // Hence, a negative value means that an older SEI has been received.
-  self->validation_flags.num_lost_seis = potentially_lost_seis;
+  self->validation_flags.num_lost_seis = (int)potentially_lost_seis;
 
   return status;
 }
@@ -535,6 +535,10 @@ validate_authenticity(onvif_media_signing_t *self, nalu_list_item_t *sei)
   if (latest->public_key_has_changed) {
     valid = OMS_AUTHENTICITY_NOT_OK;
   }
+  if (self->arbitrary_data_not_alone) {
+    // Specification requires arbitrary data to be put in a separate SEI.
+    valid = OMS_AUTHENTICITY_NOT_OK;
+  }
 
   // Update |latest_validation| with the validation result.
   if (latest->authenticity <= OMS_AUTHENTICITY_NOT_FEASIBLE) {
@@ -560,8 +564,8 @@ validate_authenticity(onvif_media_signing_t *self, nalu_list_item_t *sei)
       self->gop_info->current_partial_gop = self->gop_info->next_partial_gop;
       validation_flags->num_lost_seis = 0;
     } else {
-      validation_flags->num_lost_seis =
-          self->gop_info->next_partial_gop - self->gop_info->current_partial_gop - 1;
+      validation_flags->num_lost_seis = (int)(self->gop_info->next_partial_gop -
+          self->gop_info->current_partial_gop - 1);
     }
   }
 }
@@ -893,19 +897,19 @@ prepare_for_validation(onvif_media_signing_t *self, nalu_list_item_t **sei)
       } else {
         (*sei)->validation_status_if_sei_ok = '.';
       }
-      validation_flags->validate_certificate_sei = (*sei)->nalu_info->is_certificate_sei;
     } else if (validation_flags->num_lost_seis < 0) {
       if ((*sei)->nalu_info->is_signed) {
         (*sei)->tmp_validation_status = 'N';
       } else {
         (*sei)->validation_status_if_sei_ok = 'N';
       }
-      validation_flags->validate_certificate_sei = (*sei)->nalu_info->is_certificate_sei;
     }
+    validation_flags->validate_certificate_sei = (*sei)->nalu_info->is_certificate_sei;
     if (!validation_flags->validate_certificate_sei) {
       OMS_THROW(compute_gop_hash(self, *sei));
       OMS_THROW(maybe_update_linked_hash(self, *sei));
     } else {
+      self->use_certificate_sei = true;
       self->latest_validation->authenticity =
           (*sei)->verified_signature == 1 ? OMS_AUTHENTICITY_OK : OMS_AUTHENTICITY_NOT_OK;
     }
@@ -1132,7 +1136,7 @@ maybe_validate_gop(onvif_media_signing_t *self, nalu_info_t *nalu_info)
       // Update the provenance.
       switch (self->verified_pubkey) {
         case 1:
-          latest->provenance = openssl_has_trusted_certificate(self->crypto_handle, false)
+          latest->provenance = openssl_has_trusted_certificate(self->crypto_handle)
               ? OMS_PROVENANCE_OK
               : OMS_PROVENANCE_FEASIBLE_WITHOUT_TRUSTED;
           break;
@@ -1226,6 +1230,19 @@ register_nalu(onvif_media_signing_t *self, nalu_list_item_t *item)
       // TODO: Decide what to do if verification fails. Should mark public key as not
       // present?
       DEBUG_LOG("Verified SEI signature with result %d", item->verified_signature);
+      // If this is a certificate SEI, decode it and mark it accordingly.
+      if (self->use_certificate_sei && nalu_info->is_certificate_sei) {
+        // Decode the SEI
+        const uint8_t *tlv_data = nalu_info->tlv_data;
+        size_t tlv_size = nalu_info->tlv_size;
+
+        OMS_THROW_WITH_MSG(
+            decode_sei_data(self, tlv_data, tlv_size), "Failed decoding Certificate SEI");
+        item->has_been_decoded = true;
+        // Mark the SEI accordingly.
+        item->validation_status = item->verified_signature == 1 ? '.' : 'N';
+        item->tmp_validation_status = item->validation_status;
+      }
     }
   OMS_CATCH()
   OMS_DONE(status)
@@ -1402,17 +1419,12 @@ onvif_media_signing_add_nalu_and_authenticate(onvif_media_signing_t *self,
 MediaSigningReturnCode
 onvif_media_signing_set_trusted_certificate(onvif_media_signing_t *self,
     const char *trusted_certificate,
-    size_t trusted_certificate_size,
-    bool user_provisioned)
+    size_t trusted_certificate_size)
 {
   if (!self || !trusted_certificate || trusted_certificate_size == 0) {
     return OMS_INVALID_PARAMETER;
   }
-  if (user_provisioned) {
-    // User provisioned signing is not yet supported.
-    return OMS_NOT_SUPPORTED;
-  }
 
-  return openssl_set_trusted_certificate(self->crypto_handle, trusted_certificate,
-      trusted_certificate_size, user_provisioned);
+  return openssl_set_trusted_certificate(
+      self->crypto_handle, trusted_certificate, trusted_certificate_size);
 }

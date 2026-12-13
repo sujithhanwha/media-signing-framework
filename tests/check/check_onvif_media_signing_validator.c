@@ -255,16 +255,14 @@ START_TEST(invalid_api_inputs)
   ck_assert_int_eq(onvif_media_signing_is_sei(oms, test_nalu, 0), 0);
 
   MediaSigningReturnCode omsrc =
-      onvif_media_signing_set_trusted_certificate(NULL, NULL, 0, false);
+      onvif_media_signing_set_trusted_certificate(NULL, NULL, 0);
   ck_assert_int_eq(omsrc, OMS_INVALID_PARAMETER);
-  omsrc =
-      onvif_media_signing_set_trusted_certificate(oms, test_data, TEST_DATA_SIZE, true);
-  ck_assert_int_eq(omsrc, OMS_NOT_SUPPORTED);
   // Set a trusted certificate. Note that true certificate data has to be set. This helper
   // function reads a certificate and sets it.
   ck_assert(test_helper_set_trusted_certificate(oms));
-  // Setting the trusted certificate a second time should fail.
-  ck_assert(!test_helper_set_trusted_certificate(oms));
+  // Setting the trusted certificate a second time should work.
+  // TODO: Add a different certificate to test with.
+  ck_assert(test_helper_set_trusted_certificate(oms));
 
   omsrc = onvif_media_signing_add_nalu_and_authenticate(
       NULL, test_nalu, TEST_DATA_SIZE, NULL);
@@ -775,6 +773,43 @@ START_TEST(certificate_sei_later)
       18, 14, 4, 14, 11, 3, 0, 0};
   const struct validation_stats expected = {
       .valid = 4, .pending_nalus = 7, .final_validation = &final_validation};
+  validate_test_stream(NULL, list, expected, setting.ec_key);
+
+  test_stream_free(list);
+}
+END_TEST
+
+START_TEST(two_certificate_seis)
+{
+  // Device side
+  struct oms_setting setting = settings[_i];
+  setting.with_certificate_sei = true;
+  test_stream_t *list = create_signed_nalus("IPPIPPPIPPPIP", setting);
+  test_stream_check_types(list, "CIPPISPPPISPPPISP");
+  test_stream_item_t *cert_sei = test_stream_item_get(list, 1);
+  test_stream_item_check_type(cert_sei, 'C');
+  uint8_t *cert_data = malloc(cert_sei->data_size);
+  memcpy(cert_data, cert_sei->data, cert_sei->data_size);
+  test_stream_item_t *cert_sei2 =
+      test_stream_item_create(cert_data, cert_sei->data_size, setting.codec);
+  test_stream_append_item(list, cert_sei2, 8);
+  test_stream_check_types(list, "CIPPISPPCPISPPPISP");
+
+  // Client side
+  //
+  // CIPPISPPCPISPPPISP
+  //
+  // C                  .                   (valid, 0 pending)
+  //  IPPIS              ...P.              (valid, 1 pending)
+  //     ISPPCPIS           .....P.         (valid, 1 pending)
+  //           ISPPPIS           .....P.    (valid, 1 pending)
+  //                                                3 pending
+  //                ISP               P.P   (valid, 3 pending)
+  onvif_media_signing_accumulated_validation_t final_validation = {
+      OMS_AUTHENTICITY_AND_PROVENANCE_OK, OMS_PROVENANCE_OK, false, OMS_AUTHENTICITY_OK,
+      18, 15, 3, 13, 11, 2, 0, 0};
+  const struct validation_stats expected = {
+      .valid = 4, .pending_nalus = 3, .final_validation = &final_validation};
   validate_test_stream(NULL, list, expected, setting.ec_key);
 
   test_stream_free(list);
@@ -2550,6 +2585,7 @@ onvif_media_signing_validator_suite(void)
   tcase_add_loop_test(tc, file_export_and_scrubbing, s, e);
   tcase_add_loop_test(tc, certificate_sei_first, s, e);
   tcase_add_loop_test(tc, certificate_sei_later, s, e);
+  tcase_add_loop_test(tc, two_certificate_seis, s, e);
   tcase_add_loop_test(tc, no_trusted_certificate_added, s, e);
   // Tampering cases
   tcase_add_loop_test(tc, interchange_two_p_frames, s, e);

@@ -289,6 +289,20 @@ if [ "$BUILD_APPS" = true ] || [ "$BUILD_SIGNER" = true ] || [ "$BUILD_VALIDATOR
     fi
 fi
 
+# Check for JSON-GLib (required by the validator application)
+if [ "$BUILD_APPS" = true ] || [ "$BUILD_VALIDATOR" = true ]; then
+    if ! pkg-config --exists json-glib-1.0; then
+        print_error "JSON-GLib not found. The validator application requires json-glib-1.0 (>= 1.6)."
+        print_info "  Install: libjson-glib-dev (Debian/Ubuntu) or json-glib-devel (Fedora)"
+        exit 1
+    fi
+    if ! pkg-config --atleast-version=1.6 json-glib-1.0; then
+        JSON_GLIB_VERSION=$(pkg-config --modversion json-glib-1.0)
+        print_error "JSON-GLib >= 1.6 is required (found $JSON_GLIB_VERSION)."
+        exit 1
+    fi
+fi
+
 # Check for FFmpeg (only if building FFmpeg signer)
 if [ "$BUILD_APPS" = true ] || [ "$BUILD_FFMPEG_SIGNER" = true ]; then
     if [ "$LOCAL_FFMPEG" = false ]; then

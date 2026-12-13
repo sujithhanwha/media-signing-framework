@@ -25,3 +25,4 @@ if get_option('local_ffmpeg')
 endif
 
 subdir('apps')
+subdir('tools')

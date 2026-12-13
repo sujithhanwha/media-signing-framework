@@ -144,7 +144,6 @@ static const oms_tlv_tag_t optional_tags[] = {
 static const oms_tlv_tag_t mandatory_tags[] = {
     GENERAL_TAG,
     HASH_LIST_TAG,
-    ARBITRARY_DATA_TAG,
 };
 
 /**
@@ -156,6 +155,7 @@ static oms_tlv_tuple_t
 get_tlv_tuple(oms_tlv_tag_t tag);
 static oms_rc
 decode_tlv_header(const uint8_t *data,
+    size_t bytes_left,
     size_t *data_bytes_read,
     oms_tlv_tag_t *tag,
     size_t *length);
@@ -243,7 +243,7 @@ encode_general(onvif_media_signing_t *self, uint8_t *data)
   write_byte(last_two_bytes, &data_ptr, (uint8_t)((start_ts >> 24) & 0x000000ff), epb);
   write_byte(last_two_bytes, &data_ptr, (uint8_t)((start_ts >> 16) & 0x000000ff), epb);
   write_byte(last_two_bytes, &data_ptr, (uint8_t)((start_ts >> 8) & 0x000000ff), epb);
-  write_byte(last_two_bytes, &data_ptr, (uint8_t)((start_ts)&0x000000ff), epb);
+  write_byte(last_two_bytes, &data_ptr, (uint8_t)((start_ts) & 0x000000ff), epb);
   // Write end timestamp; 8 bytes
   write_byte(last_two_bytes, &data_ptr, (uint8_t)((end_ts >> 56) & 0x000000ff), epb);
   write_byte(last_two_bytes, &data_ptr, (uint8_t)((end_ts >> 48) & 0x000000ff), epb);
@@ -252,17 +252,17 @@ encode_general(onvif_media_signing_t *self, uint8_t *data)
   write_byte(last_two_bytes, &data_ptr, (uint8_t)((end_ts >> 24) & 0x000000ff), epb);
   write_byte(last_two_bytes, &data_ptr, (uint8_t)((end_ts >> 16) & 0x000000ff), epb);
   write_byte(last_two_bytes, &data_ptr, (uint8_t)((end_ts >> 8) & 0x000000ff), epb);
-  write_byte(last_two_bytes, &data_ptr, (uint8_t)((end_ts)&0x000000ff), epb);
+  write_byte(last_two_bytes, &data_ptr, (uint8_t)((end_ts) & 0x000000ff), epb);
   // GOP counter; 4 bytes
   write_byte(last_two_bytes, &data_ptr, (uint8_t)((gop_counter >> 24) & 0x000000ff), epb);
   write_byte(last_two_bytes, &data_ptr, (uint8_t)((gop_counter >> 16) & 0x000000ff), epb);
   write_byte(last_two_bytes, &data_ptr, (uint8_t)((gop_counter >> 8) & 0x000000ff), epb);
-  write_byte(last_two_bytes, &data_ptr, (uint8_t)((gop_counter)&0x000000ff), epb);
+  write_byte(last_two_bytes, &data_ptr, (uint8_t)((gop_counter) & 0x000000ff), epb);
   // Write num_nalus_in_partial_gop; 2 bytes
   write_byte(last_two_bytes, &data_ptr,
       (uint8_t)((num_nalus_in_partial_gop >> 8) & 0x00ff), epb);
   write_byte(
-      last_two_bytes, &data_ptr, (uint8_t)((num_nalus_in_partial_gop)&0x00ff), epb);
+      last_two_bytes, &data_ptr, (uint8_t)((num_nalus_in_partial_gop) & 0x00ff), epb);
   // Write the partial_gop_hash; hash_size bytes
   write_byte_many(&data_ptr, gop_info->partial_gop_hash, hash_size, last_two_bytes, epb);
   // Write the linked_hash; hash_size bytes
@@ -328,6 +328,7 @@ decode_general(onvif_media_signing_t *self, const uint8_t *data, size_t data_siz
     DEBUG_LOG("Number of sent NAL Units = %u", gop_info->num_sent_nalus);
     // Read (partial) GOP hash. Remaining data is split into two hashes of equal size.
     size_t hash_size = (data_size - (data_ptr - data)) / 2;
+    OMS_THROW_IF(hash_size > MAX_HASH_SIZE, OMS_AUTHENTICATION_ERROR);
     uint16_t last_two_bytes = 0xffff;  // Not needed
     read_byte_many(
         gop_info->partial_gop_hash, &data_ptr, hash_size, &last_two_bytes, false);
@@ -465,7 +466,7 @@ encode_signature(onvif_media_signing_t *self, uint8_t *data)
   write_byte(last_two_bytes, &data_ptr, version, epb);
   // Write actual signature size (2 bytes)
   write_byte(last_two_bytes, &data_ptr, (uint8_t)((signature_size >> 8) & 0x00ff), epb);
-  write_byte(last_two_bytes, &data_ptr, (uint8_t)((signature_size)&0x00ff), epb);
+  write_byte(last_two_bytes, &data_ptr, (uint8_t)((signature_size) & 0x00ff), epb);
   // Write signature
   size_t i = 0;
   for (; i < signature_size; i++) {
@@ -588,14 +589,14 @@ encode_crypto_info(onvif_media_signing_t *self, uint8_t *data)
     write_byte(last_two_bytes, &data_ptr, hash_algo_encoded_oid[ii], epb);
   }
   // Sign OID size
-  write_byte(last_two_bytes, &data_ptr, sign_algo_encoded_oid_size, epb);
+  write_byte(last_two_bytes, &data_ptr, (uint8_t)sign_algo_encoded_oid_size, epb);
   // OID data; sign_algo_encoded_oid_size bytes
   for (size_t ii = 0; ii < sign_algo_encoded_oid_size; ++ii) {
     write_byte(last_two_bytes, &data_ptr, sign_algo_encoded_oid[ii], epb);
   }
   // RSA encryption size (2 bytes)
   write_byte(last_two_bytes, &data_ptr, (uint8_t)((rsa_size >> 8) & 0x00ff), epb);
-  write_byte(last_two_bytes, &data_ptr, (uint8_t)((rsa_size)&0x00ff), epb);
+  write_byte(last_two_bytes, &data_ptr, (uint8_t)((rsa_size) & 0x00ff), epb);
 
   return (data_ptr - data);
 }
@@ -712,19 +713,19 @@ encode_vendor_info(onvif_media_signing_t *self, uint8_t *data)
   write_byte(last_two_bytes, &data_ptr, version, epb);
 
   // Write |firmware_version|, i.e., size + string.
-  write_byte(last_two_bytes, &data_ptr, firmware_version_size, epb);
+  write_byte(last_two_bytes, &data_ptr, (uint8_t)firmware_version_size, epb);
   // Write all but the null-terminated character.
   write_byte_many(&data_ptr, (uint8_t *)vendor_info->firmware_version,
       firmware_version_size, last_two_bytes, epb);
 
   // Write |serial_number|, i.e., size + string.
-  write_byte(last_two_bytes, &data_ptr, serial_number_size, epb);
+  write_byte(last_two_bytes, &data_ptr, (uint8_t)serial_number_size, epb);
   // Write all but the null-terminated character.
   write_byte_many(&data_ptr, (uint8_t *)vendor_info->serial_number, serial_number_size,
       last_two_bytes, epb);
 
   // Write |manufacturer|, i.e., size + string.
-  write_byte(last_two_bytes, &data_ptr, manufacturer_size, epb);
+  write_byte(last_two_bytes, &data_ptr, (uint8_t)manufacturer_size, epb);
   // Write all but the null-terminated character.
   write_byte_many(&data_ptr, (uint8_t *)vendor_info->manufacturer, manufacturer_size,
       last_two_bytes, epb);
@@ -1039,7 +1040,7 @@ tlv_list_encode_or_get_size(onvif_media_signing_t *self,
   for (size_t ii = 0; ii < num_tags; ++ii) {
     oms_tlv_tag_t tag = tags[ii];
     oms_tlv_tuple_t tlv = get_tlv_tuple(tag);
-    if (tlv.tag != tag) {
+    if (tlv.tag != tag || tlv.tag == UNDEFINED_TAG) {
       DEBUG_LOG("Did not find TLV tuple from tag (%d)", tag);
       continue;
     }
@@ -1060,12 +1061,14 @@ tlv_list_encode_or_get_size(onvif_media_signing_t *self,
 
 static oms_rc
 decode_tlv_header(const uint8_t *data,
+    size_t bytes_left,
     size_t *data_bytes_read,
     oms_tlv_tag_t *tag,
     size_t *length)
 {
-  // Sanity checks on input parameters.
-  if (!data || !data_bytes_read || !tag || !length) {
+  // Sanity checks on input parameters. At least 3 bytes are needed to read a tag and a
+  // length.
+  if (!data || !data_bytes_read || !tag || !length || bytes_left < 3) {
     return OMS_INVALID_PARAMETER;
   }
 
@@ -1073,13 +1076,20 @@ decode_tlv_header(const uint8_t *data,
   oms_tlv_tag_t tag_from_data = (oms_tlv_tag_t)(*data_ptr++);
   *data_bytes_read = 0;
   oms_tlv_tuple_t tlv = get_tlv_tuple(tag_from_data);
-  if (tlv.tag != tag_from_data) {
+  if (tlv.tag != tag_from_data || tlv.tag == UNDEFINED_TAG) {
     DEBUG_LOG("Parsed an invalid tag (%d) in the data", tag_from_data);
     return OMS_INVALID_PARAMETER;
   }
   *tag = tag_from_data;
 
   data_ptr += read_16bits(data_ptr, (uint16_t *)length);
+
+  // Sanity check on the length. It should not exceed the remaining bytes in the data.
+  if (*length > bytes_left - 3) {
+    DEBUG_LOG(
+        "Parsed length (%zu) exceeds remaining bytes (%zu)", *length, bytes_left - 3);
+    return OMS_INVALID_PARAMETER;
+  }
 
   *data_bytes_read = (data_ptr - data);
 
@@ -1096,15 +1106,20 @@ tlv_decode(onvif_media_signing_t *self, const uint8_t *data, size_t data_size)
     return OMS_INVALID_PARAMETER;
   }
 
+  bool has_arbitrary_data_tag = false;
+  bool has_other_tag = false;
   while (data_ptr < data + data_size) {
     oms_tlv_tag_t tag = 0;
     size_t tlv_header_size = 0;
     size_t length = 0;
-    status = decode_tlv_header(data_ptr, &tlv_header_size, &tag, &length);
+    status = decode_tlv_header(
+        data_ptr, data + data_size - data_ptr, &tlv_header_size, &tag, &length);
     if (status != OMS_OK) {
       DEBUG_LOG("Could not decode TLV header (error %d)", status);
       break;
     }
+    has_arbitrary_data_tag |= tag == ARBITRARY_DATA_TAG;
+    has_other_tag |= tag != ARBITRARY_DATA_TAG;
     data_ptr += tlv_header_size;
 
     oms_tlv_decoder_t decoder = get_decoder(tag);
@@ -1114,6 +1129,9 @@ tlv_decode(onvif_media_signing_t *self, const uint8_t *data, size_t data_size)
       break;
     }
     data_ptr += length;
+  }
+  if (has_arbitrary_data_tag && has_other_tag) {
+    self->arbitrary_data_not_alone |= true;
   }
 
   return status;
@@ -1180,15 +1198,20 @@ tlv_find_and_decode_tags(onvif_media_signing_t *self,
 
   oms_rc status = OMS_UNKNOWN_FAILURE;
   int decoded_tags = 0;
+  bool has_arbitrary_data_tag = false;
+  bool has_other_tag = false;
   while (tlv_data_ptr < tlv_data + tlv_data_size) {
     size_t tlv_header_size = 0;
     size_t length = 0;
     oms_tlv_tag_t this_tag = UNDEFINED_TAG;
-    status = decode_tlv_header(tlv_data_ptr, &tlv_header_size, &this_tag, &length);
+    status = decode_tlv_header(tlv_data_ptr, tlv_data + tlv_data_size - tlv_data_ptr,
+        &tlv_header_size, &this_tag, &length);
     if (status != OMS_OK) {
       DEBUG_LOG("Could not decode tlv header");
       break;
     }
+    has_arbitrary_data_tag |= this_tag == ARBITRARY_DATA_TAG;
+    has_other_tag |= this_tag != ARBITRARY_DATA_TAG;
     tlv_data_ptr += tlv_header_size;
     if (tag_is_present(this_tag, tags, num_of_tags)) {
       oms_tlv_decoder_t decoder = get_decoder(this_tag);
@@ -1200,6 +1223,9 @@ tlv_find_and_decode_tags(onvif_media_signing_t *self,
       decoded_tags++;
     }
     tlv_data_ptr += length;
+  }
+  if (has_arbitrary_data_tag && has_other_tag) {
+    self->arbitrary_data_not_alone |= true;
   }
 
   return decoded_tags > 0;
